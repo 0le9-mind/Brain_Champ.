@@ -8,6 +8,8 @@ const pick = arr => arr[rnd(0, arr.length - 1)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const sample = (arr, n) => shuffle(arr.slice()).slice(0, n);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+// кількість правильних може бути дробовою (часткові бали в «Павутині»)
+const fmtN = x => Number.isInteger(x) ? String(x) : (Math.round(x * 10) / 10).toFixed(1);
 const $ = id => document.getElementById(id);
 const app = $("app");
 

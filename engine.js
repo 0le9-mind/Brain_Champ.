@@ -61,7 +61,7 @@ function drawGame() {
   const r = S.cur, lim = LIMITS[S.game], daily = S.mode === "daily";
   const title = daily ? `${t("task_title", {n: S.taskIdx + 1, total: DAILY.tasks})} · ${t("g_" + S.game)}`
                       : `${t("g_" + S.game)} · ${t("level_short", {n: S.lvl})}`;
-  const right = `${t("round", {n: S.round, total: S.rounds})} · ${daily ? "⭐ " + S.score : "✅ " + S.correct}`;
+  const right = `${t("round", {n: S.round, total: S.rounds})} · ${daily ? "⭐ " + S.score : "✅ " + fmtN(S.correct)}`;
   const el = r.running ? ((performance.now() - S.t0) / 1000).toFixed(2) : 0;
   const bar = `<div class="bar">${r.running ? `<i style="animation-duration:${lim}s;animation-delay:-${el}s"></i>` : ""}</div>`;
   view(`<div class="gh"><span>${esc(title)}</span><span>${esc(right)}</span></div>` + bar + r.render() +
@@ -75,12 +75,19 @@ function finishRound(ok, reason) {
   clearTimeout(sess.toTimeout);
   sess.timers.forEach(clearTimeout); sess.timers = [];
   const lim = LIMITS[sess.game], el = sess.cur.running ? (performance.now() - sess.t0) / 1000 : 0;
-  if (ok) {
-    sess.correct++;
-    if (sess.mode === "daily") {
-      const pts = DAILY.basePoints + Math.floor(DAILY.bonusPoints * (1 - Math.min(el, lim) / lim));
-      sess.score += pts; sess.fb = t("toast_ok", {pts});
-    } else sess.fb = t("toast_ok2");
+  // частка виконаного: 1 або 0 для звичайних ігор, дробова для «Павутини»
+  const f = sess.cur.frac ? sess.cur.frac() : (ok ? 1 : 0);
+  const info = sess.cur.info ? sess.cur.info() : null;
+  const daily = sess.mode === "daily";
+  let pts = 0;
+  if (f > 0) {
+    sess.correct += f;
+    if (daily) {
+      pts = Math.floor(DAILY.basePoints * f) + (f >= 1 ? Math.floor(DAILY.bonusPoints * (1 - Math.min(el, lim) / lim)) : 0);
+      sess.score += pts;
+    }
+    if (f >= 1) sess.fb = daily ? t("toast_ok", {pts}) : t("toast_ok2");
+    else sess.fb = info ? t(daily ? "toast_partial" : "toast_partial2", {f: info.f, n: info.n, pts}) : t("toast_wrong");
     Snd.sfx("ok"); buzz("success");
   } else {
     sess.fb = t(reason === "timeout" ? "toast_timeout" : reason === "early" ? "toast_early" : "toast_wrong");

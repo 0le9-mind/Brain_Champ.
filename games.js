@@ -304,6 +304,155 @@ function mkExtreme(s) {
   return optionsRound({text: esc(t(isMax ? "p_max" : "p_min")), options: nums.map(String), answer: nums.indexOf(target), cols: 2, small: true});
 }
 
+/* ---------- «ПАВУТИНА»: знайди шляхи павука до виходу ---------- */
+function spiderPaths(cols, rows, rungs, startC, exitC) {
+  const id = (c, r) => r * cols + c, out = [];
+  const nb = (c, r) => {
+    const n = [];
+    if (r < rows - 1) n.push([c, r + 1]);
+    if (c > 0 && rungs.has((c - 1) + "," + r)) n.push([c - 1, r]);
+    if (c < cols - 1 && rungs.has(c + "," + r)) n.push([c + 1, r]);
+    return n;
+  };
+  (function dfs(c, r, path, seen) {
+    if (out.length > 200) return;
+    if (r === rows - 1) { if (c === exitC) out.push(path.slice()); return; }
+    for (const [nc, nr] of nb(c, r)) {
+      const k = id(nc, nr);
+      if (seen.has(k)) continue;
+      seen.add(k); path.push(k);
+      dfs(nc, nr, path, seen);
+      path.pop(); seen.delete(k);
+    }
+  })(startC, 0, [id(startC, 0)], new Set([id(startC, 0)]));
+  return {paths: out, nb};
+}
+
+function mkSpider(s) {
+  const L = s.lvl, cols = [3, 3, 4, 4, 5][L - 1], rows = [5, 6, 6, 7, 8][L - 1];
+  const want = [[2, 3], [3, 4], [4, 6], [5, 8], [6, 10]][L - 1], startC = Math.floor(cols / 2);
+  let best = null;
+  for (let a = 0; a < 80; a++) {
+    const rungs = new Set(), nr = rnd(L + 2, L + 3 + cols);
+    for (let i = 0; i < nr; i++) rungs.add(rnd(0, cols - 2) + "," + rnd(1, rows - 2));
+    const exitC = rnd(0, cols - 1), res = spiderPaths(cols, rows, rungs, startC, exitC);
+    if (!res.paths.length) continue;
+    const dist = Math.abs(res.paths.length - (want[0] + want[1]) / 2);
+    if (!best || dist < best.dist) best = {rungs, exitC, res, dist};
+    if (res.paths.length >= want[0] && res.paths.length <= want[1]) break;
+  }
+  if (!best) {   // запасний варіант: пряма драбина
+    const rungs = new Set(["0,1"]), res = spiderPaths(cols, rows, rungs, startC, startC);
+    best = {rungs, exitC: startC, res, dist: 0};
+  }
+  const {rungs, exitC} = best, paths = best.res.paths, nbf = best.res.nb, total = paths.length;
+  const start = startC, X = c => 30 + c * 62, Y = r => 34 + r * 44;
+  const W = (cols - 1) * 62 + 60, H = (rows - 1) * 44 + 74;
+  const COLS_P = ["#ff9a3d", "#4d8dff", "#b56bff", "#ffd33d", "#ff6b81", "#3ddc84", "#5ad1ff", "#ff7ad9", "#c9f56b", "#f5a3a3"];
+  let path = [start], found = [], flash = "";
+  const foundSet = new Set();
+  const pos = n => [X(n % cols), Y(Math.floor(n / cols))];
+  const line = (arr, color, w, op) => `<polyline points="${arr.map(n => pos(n).join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return {
+    autoClock: true,
+    isReady: () => true,
+    keys: () => [].concat(...paths.map(p => p.slice(1))),
+    frac: () => found.length / total,
+    info: () => ({f: found.length, n: total}),
+    init(api) {
+      const id = setInterval(() => {
+        const el = $("clk");
+        if (el && S && S.cur && S.cur.running) el.textContent = "⏱ " + Math.max(0, LIMITS.spider - (performance.now() - S.t0) / 1000).toFixed(0);
+      }, 250);
+      S.timers.push(id);
+    },
+    render() {
+      let svg = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+      svg += `<line x1="${X(start)}" y1="0" x2="${X(start)}" y2="${Y(0)}" stroke="#cfd6ff" stroke-width="2"/>`;
+      for (let c = 0; c < cols; c++) svg += `<line x1="${X(c)}" y1="${Y(0)}" x2="${X(c)}" y2="${Y(rows - 1)}" stroke="#7a86c9" stroke-width="3" stroke-linecap="round"/>`;
+      rungs.forEach(k => { const [c, r] = k.split(",").map(Number); svg += `<line x1="${X(c)}" y1="${Y(r)}" x2="${X(c + 1)}" y2="${Y(r)}" stroke="#7a86c9" stroke-width="3" stroke-linecap="round"/>`; });
+      found.forEach((p, i) => { svg += line(p, COLS_P[i % COLS_P.length], 6, 0.6); });
+      if (path.length > 1) svg += line(path, "#7cf29a", 6, 1);
+      const end = path[path.length - 1], endC = end % cols, endR = Math.floor(end / cols);
+      const nexts = new Set(nbf(endC, endR).map(([c, r]) => r * cols + c));
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const n = r * cols + c, hit = nexts.has(n) && !path.includes(n);
+        const isExit = r === rows - 1 && c === exitC;
+        svg += `<g data-act="tap" data-v="${n}" style="cursor:pointer"><circle cx="${X(c)}" cy="${Y(r)}" r="17" fill="transparent"/>` +
+          `<circle cx="${X(c)}" cy="${Y(r)}" r="${hit ? 9 : 6}" fill="${path.includes(n) ? "#7cf29a" : "#cfd6ff"}" ${hit ? 'stroke="#ffd33d" stroke-width="3"' : ""}/></g>`;
+        if (isExit) svg += `<text x="${X(c)}" y="${Y(r) + 30}" font-size="22" text-anchor="middle">🚪</text>`;
+      }
+      svg += `<text x="${pos(end)[0]}" y="${pos(end)[1] + 7}" font-size="24" text-anchor="middle" style="pointer-events:none">🕷️</text></svg>`;
+      return `<div class="hint">${esc(t("p_spider", {f: found.length, n: total}))}</div><div class="clock" id="clk">⏱ ${LIMITS.spider}</div>` +
+        `<div class="web">${svg}</div><div class="fb">${esc(flash)}</div>` +
+        `<button class="btn" data-act="tap" data-v="done">${esc(t("btn_done"))}</button>`;
+    },
+    tap(v, api) {
+      if (v === "done") { api.finish(false); return; }
+      flash = "";
+      const id = Number(v), end = path[path.length - 1];
+      if (id === end && path.length > 1) { path.pop(); api.draw(); return; }   // крок назад
+      const eC = end % cols, eR = Math.floor(end / cols);
+      const ok = nbf(eC, eR).some(([c, r]) => r * cols + c === id) && !path.includes(id);
+      if (!ok) return;
+      path.push(id);
+      if (id === exitC + (rows - 1) * cols) {
+        const key = path.join("-");
+        if (!foundSet.has(key)) { foundSet.add(key); found.push(path.slice()); Snd.sfx("ok"); }
+        else { flash = t("spider_dup"); Snd.sfx("bad"); }
+        path = [start];
+        if (found.length >= total) { api.finish(true); return; }
+      } else Snd.sfx("tick");
+      api.draw();
+    }
+  };
+}
+
+/* ---------- «СУЗІР'Я»: порахуй зірки ---------- */
+function starPoints(cx, cy, r) {
+  const p = [];
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; p.push((cx + rr * Math.cos(a)).toFixed(1) + "," + (cy + rr * Math.sin(a)).toFixed(1)); }
+  return p.join(" ");
+}
+function mkStars(s) {
+  const L = s.lvl, rg = [[3, 6], [5, 9], [7, 12], [9, 15], [11, 18]][L - 1], N = rnd(rg[0], rg[1]);
+  const scattered = L >= 3 && rng() < 0.5;
+  let pts = [], outline = false;
+  if (scattered) {
+    let guard = 0;
+    while (pts.length < N && guard++ < 4000) {
+      const p = [rnd(24, 176), rnd(24, 176)];
+      if (pts.every(q => Math.hypot(q[0] - p[0], q[1] - p[1]) >= 28)) pts.push(p);
+    }
+    while (pts.length < N) pts.push([rnd(24, 176), rnd(24, 176)]);   // запасний варіант (дуже малоймовірно)
+  } else {
+    outline = true;
+    const center = N >= 6 && rng() < 0.35, M = center ? N - 1 : N, k = Math.min(pick([3, 4, 5, 6]), M), rot = rng() * Math.PI * 2;
+    const v = Array.from({length: k}, (_, i) => [100 + 72 * Math.cos(rot + i * 2 * Math.PI / k), 100 + 72 * Math.sin(rot + i * 2 * Math.PI / k)]);
+    for (let i = 0; i < M; i++) {
+      const f = i / M * k, e = Math.floor(f), tt = f - e, a = v[e % k], b = v[(e + 1) % k];
+      pts.push([a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt]);
+    }
+    if (center) pts.push([100, 100]);
+  }
+  const spin = [0, 0, 26, 15, 9][L - 1], drift = L >= 4;
+  const drifts = pts.map(() => ({dx: rnd(-9, 9), dy: rnd(-9, 9), d: (2 + rng() * 2.5).toFixed(1), de: (-rng() * 3).toFixed(1)}));
+  const options = numOptions(N, 3);
+  return optionsRound({
+    options: options.map(String), answer: options.indexOf(N), cols: 4,
+    pre: () => {
+      let svg = `<svg viewBox="0 0 200 200" role="img"><g class="${spin ? "spin" : ""}" style="${spin ? `animation-duration:${spin}s;transform-origin:100px 100px` : ""}">`;
+      if (outline) svg += `<polygon points="${pts.map(p => p.map(x => x.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#6b78c4" stroke-opacity=".5" stroke-width="1.5"/>`;
+      pts.forEach((p, i) => {
+        const dr = drifts[i];
+        svg += `<polygon points="${starPoints(p[0], p[1], 9)}" fill="#ffe27a" ` +
+          (drift ? `class="drift" style="--dx:${dr.dx}px;--dy:${dr.dy}px;animation-duration:${dr.d}s;animation-delay:${dr.de}s"` : "") + `/>`;
+      });
+      return `<div class="q sm">${esc(t("p_stars"))}</div><div class="sky">${svg}</g></svg></div>`;
+    }
+  });
+}
+
 /* ---------- УВАГА ---------- */
 function mkStroop(s) {
   const word = pick(COLORS);
@@ -435,7 +584,7 @@ function mkOpposite(s) {
 const MAKERS = {
   math: mkMath, compare: mkCompare, missing: mkMissing, chain: mkChain,
   memory: mkMemory, simon: mkSimon, vanish: mkVanish, digits: mkDigits, tower: mkTower,
-  logic: mkLogic, odd: mkOdd, multiples: mkMultiples, extreme: mkExtreme,
-  stroop: mkStroop, diff: mkDiff, count: mkCount, schulte: mkSchulte,
+  logic: mkLogic, odd: mkOdd, multiples: mkMultiples, extreme: mkExtreme, spider: mkSpider,
+  stroop: mkStroop, diff: mkDiff, count: mkCount, schulte: mkSchulte, stars: mkStars,
   reflex: mkReflex, target: mkTarget, opposite: mkOpposite
 };
