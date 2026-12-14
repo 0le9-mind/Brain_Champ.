@@ -34,5 +34,14 @@ const LIMITS = {math: 8, compare: 6, missing: 8, chain: 10, memory: 15, simon: 3
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { try { tg.ready(); tg.expand(); tg.setBackgroundColor("#11142b"); tg.setHeaderColor("#11142b"); } catch (e) {} }
 const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-const UID = tgUser ? String(tgUser.id) : "local";
+// Без Telegram (відкрито просто в браузері або за звичайним посиланням) кожен пристрій отримує свій окремий ID,
+// щоб різні люди не писали в один спільний запис.
+function webUid() {
+  try {
+    let v = localStorage.getItem("bc_uid");
+    if (!v) { v = "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem("bc_uid", v); }
+    return v;
+  } catch (e) { return "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+}
+const UID = tgUser ? String(tgUser.id) : webUid();
 const buzz = kind => { try { tg.HapticFeedback.notificationOccurred(kind); } catch (e) {} };
