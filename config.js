@@ -5,9 +5,8 @@ window.APP_CONFIG = {
     // "https://brain-champ-12345-default-rtdb.europe-west1.firebasedatabase.app"
     // Якщо порожньо — топ показує лише тебе, а прогрес зберігається в Telegram.
     databaseURL: "https://brain-champ-10100-default-rtdb.europe-west1.firebasedatabase.app/"
-  },
-  TG_APP_LINK: "http://t.me/brain_champ_ua_bot/"
-  },  
+  }, 
+  TG_APP_LINK: "http://t.me/brain_champ_ua_bot/",  
  
   game: {
   practiceRounds: 10     // раундів у звичайному тренуванні (бали не зараховуються)
