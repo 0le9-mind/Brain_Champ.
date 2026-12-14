@@ -20,11 +20,13 @@ const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); r
 
 // Сховище: Telegram CloudStorage + localStorage
 const useCloud = () => { try { return !!(tg && tg.CloudStorage && tg.isVersionAtLeast("6.9")); } catch (e) { return false; } };
+// localStorage спільний для всіх акаунтів Telegram на пристрої, тому ключ прив'язуємо до ID користувача
+const lkey = key => key + ":" + UID;
 const store = {
   get(key) {
     return new Promise(res => {
       let local = null;
-      try { local = localStorage.getItem(key); } catch (e) {}
+      try { local = localStorage.getItem(lkey(key)); } catch (e) {}
       if (!useCloud()) return res(local);
       let done = false;
       const to = setTimeout(() => { if (!done) { done = true; res(local); } }, 2500);
@@ -34,7 +36,7 @@ const store = {
     });
   },
   set(key, val) {
-    try { localStorage.setItem(key, val); } catch (e) {}
+    try { localStorage.setItem(lkey(key), val); } catch (e) {}
     if (useCloud()) { try { tg.CloudStorage.setItem(key, val, () => {}); } catch (e) {} }
   }
 };
